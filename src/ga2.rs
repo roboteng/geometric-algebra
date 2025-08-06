@@ -150,6 +150,11 @@ impl MVec<MultiVector> {
         k.items[e20] = 1.0;
         k
     }
+    pub fn e012() -> Self {
+        let mut k = Self::zero();
+        k.items[e012] = 1.0;
+        k
+    }
 }
 impl<D, T: Dual<Output = D> + Clone> MVec<T> {
     pub fn dual(&self) -> MVec<D> {
@@ -243,32 +248,48 @@ impl<T, U> Mul<MVec<U>> for MVec<T> {
     fn mul(self, rhs: MVec<U>) -> Self::Output {
         let mut items = [0.0; 8];
         items[e] = self.items[e1] * rhs.items[e1] + self.items[e2] * rhs.items[e2]
-            - self.items[e12] * rhs.items[e12];
+            - self.items[e12] * rhs.items[e12]
+            + self.items[e] * rhs.items[e];
         items[e0] = self.items[e2] * rhs.items[e20] + self.items[e01] * rhs.items[e1]
             - self.items[e1] * rhs.items[e01]
             - self.items[e20] * rhs.items[e2]
             - self.items[e12] * rhs.items[e012]
-            - self.items[e012] * rhs.items[e12];
-        items[e1] = -self.items[e2] * rhs.items[e12] + self.items[e12] * rhs.items[e2];
-        items[e2] = self.items[e1] * rhs.items[e12] - self.items[e12] * rhs.items[e1];
-        items[e12] = self.items[e1] * rhs.items[e2] - self.items[e2] * rhs.items[e1];
+            - self.items[e012] * rhs.items[e12]
+            + self.items[e] * rhs.items[e0]
+            + self.items[e0] * rhs.items[e];
+        items[e1] = -self.items[e2] * rhs.items[e12]
+            + self.items[e12] * rhs.items[e2]
+            + self.items[e] * rhs.items[e1]
+            + self.items[e1] * rhs.items[e];
+        items[e2] = self.items[e1] * rhs.items[e12] - self.items[e12] * rhs.items[e1]
+            + self.items[e] * rhs.items[e2]
+            + self.items[e2] * rhs.items[e];
+        items[e12] = self.items[e1] * rhs.items[e2] - self.items[e2] * rhs.items[e1]
+            + self.items[e] * rhs.items[e12]
+            + self.items[e12] * rhs.items[e];
         items[e20] = self.items[e2] * rhs.items[e0] - self.items[e0] * rhs.items[e2]
             + self.items[e12] * rhs.items[e01]
             - self.items[e01] * rhs.items[e12]
             + self.items[e1] * rhs.items[e012]
-            + self.items[e012] * rhs.items[e1];
+            + self.items[e012] * rhs.items[e1]
+            + self.items[e] * rhs.items[e20]
+            + self.items[e20] * rhs.items[e];
         items[e01] = self.items[e0] * rhs.items[e1]
             - self.items[e1] * rhs.items[e0]
             - self.items[e12] * rhs.items[e20]
             + self.items[e20] * rhs.items[e12]
             + self.items[e2] * rhs.items[e012]
-            + self.items[e012] * rhs.items[e2];
+            + self.items[e012] * rhs.items[e2]
+            + self.items[e] * rhs.items[e01]
+            + self.items[e01] * rhs.items[e];
         items[e012] = self.items[e01] * rhs.items[e2]
             + self.items[e20] * rhs.items[e1]
             + self.items[e12] * rhs.items[e0]
             + self.items[e1] * rhs.items[e20]
             + self.items[e2] * rhs.items[e01]
-            + self.items[e0] * rhs.items[e12];
+            + self.items[e0] * rhs.items[e12]
+            + self.items[e] * rhs.items[e012]
+            + self.items[e012] * rhs.items[e];
 
         MVec {
             items,
@@ -393,5 +414,31 @@ mod tests {
             let actual = lhs * rhs;
             assert_eq!(actual, expected);
         }
+    }
+
+    #[test]
+    fn scalar_mult() {
+        let vecs = [
+            MVec::e0(),
+            MVec::e1(),
+            MVec::e2(),
+            MVec::e01(),
+            MVec::e20(),
+            MVec::e12(),
+            MVec::e012(),
+        ];
+        for vec in vecs {
+            let actual = MVec::scalar(1.0).as_multi() * vec;
+            assert_eq!(actual, vec);
+
+            let actual = vec * MVec::scalar(1.0).as_multi();
+            assert_eq!(actual, vec);
+        }
+    }
+
+    #[test]
+    fn scalar_mult_scalar() {
+        let s1 = MVec::scalar(1.0).as_multi();
+        assert_eq!(s1 * s1, s1);
     }
 }
