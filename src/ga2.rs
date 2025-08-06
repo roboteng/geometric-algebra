@@ -135,8 +135,22 @@ impl MVec<MultiVector> {
         k.items[e0] = 1.0;
         k
     }
+    pub fn e12() -> Self {
+        let mut k = Self::zero();
+        k.items[e12] = 1.0;
+        k
+    }
+    pub fn e01() -> Self {
+        let mut k = Self::zero();
+        k.items[e01] = 1.0;
+        k
+    }
+    pub fn e20() -> Self {
+        let mut k = Self::zero();
+        k.items[e20] = 1.0;
+        k
+    }
 }
-
 impl<D, T: Dual<Output = D> + Clone> MVec<T> {
     pub fn dual(&self) -> MVec<D> {
         let mut items = [0.0; 8];
@@ -228,7 +242,34 @@ impl<T, U> Mul<MVec<U>> for MVec<T> {
 
     fn mul(self, rhs: MVec<U>) -> Self::Output {
         let mut items = [0.0; 8];
-        items[e] = self.items[e1] * rhs.items[e1] + self.items[e2] * rhs.items[e2];
+        items[e] = self.items[e1] * rhs.items[e1] + self.items[e2] * rhs.items[e2]
+            - self.items[e12] * rhs.items[e12];
+        items[e0] = self.items[e2] * rhs.items[e20] + self.items[e01] * rhs.items[e1]
+            - self.items[e1] * rhs.items[e01]
+            - self.items[e20] * rhs.items[e2]
+            - self.items[e12] * rhs.items[e012]
+            - self.items[e012] * rhs.items[e12];
+        items[e1] = -self.items[e2] * rhs.items[e12] + self.items[e12] * rhs.items[e2];
+        items[e2] = self.items[e1] * rhs.items[e12] - self.items[e12] * rhs.items[e1];
+        items[e12] = self.items[e1] * rhs.items[e2] - self.items[e2] * rhs.items[e1];
+        items[e20] = self.items[e2] * rhs.items[e0] - self.items[e0] * rhs.items[e2]
+            + self.items[e12] * rhs.items[e01]
+            - self.items[e01] * rhs.items[e12]
+            + self.items[e1] * rhs.items[e012]
+            + self.items[e012] * rhs.items[e1];
+        items[e01] = self.items[e0] * rhs.items[e1]
+            - self.items[e1] * rhs.items[e0]
+            - self.items[e12] * rhs.items[e20]
+            + self.items[e20] * rhs.items[e12]
+            + self.items[e2] * rhs.items[e012]
+            + self.items[e012] * rhs.items[e2];
+        items[e012] = self.items[e01] * rhs.items[e2]
+            + self.items[e20] * rhs.items[e1]
+            + self.items[e12] * rhs.items[e0]
+            + self.items[e1] * rhs.items[e20]
+            + self.items[e2] * rhs.items[e01]
+            + self.items[e0] * rhs.items[e12];
+
         MVec {
             items,
             type_hint: PhantomData::<MultiVector>,
@@ -262,10 +303,91 @@ mod tests {
     #[test]
     fn multiply_basis() {
         let cases = [
+            // basis squared
             (MVec::e0(), MVec::e0(), MVec::zero()),
             (MVec::e1(), MVec::e1(), MVec::scalar(1.0).as_multi()),
             (MVec::e2(), MVec::e2(), MVec::scalar(1.0).as_multi()),
+            // basis * basis
+            (MVec::e1(), MVec::e2(), MVec::e12()),
+            (MVec::e2(), MVec::e0(), MVec::e20()),
+            (MVec::e0(), MVec::e1(), MVec::e01()),
+            (MVec::e0(), MVec::e2(), MVec::e20().neg()),
+            (MVec::e1(), MVec::e0(), MVec::e01().neg()),
+            (MVec::e2(), MVec::e1(), MVec::e12().neg()),
+            // basis * bivector - unique
+            (MVec::e01(), MVec::e2(), MVec::pseudoscalar(1.0).as_multi()),
+            (MVec::e20(), MVec::e1(), MVec::pseudoscalar(1.0).as_multi()),
+            (MVec::e12(), MVec::e0(), MVec::pseudoscalar(1.0).as_multi()),
+            (MVec::e1(), MVec::e20(), MVec::pseudoscalar(1.0).as_multi()),
+            (MVec::e2(), MVec::e01(), MVec::pseudoscalar(1.0).as_multi()),
+            (MVec::e0(), MVec::e12(), MVec::pseudoscalar(1.0).as_multi()),
+            // basis * bivector - repeat
+            (MVec::e0(), MVec::e01(), MVec::zero()),
+            (MVec::e0(), MVec::e20(), MVec::zero()),
+            (MVec::e1(), MVec::e01(), MVec::e0().neg()),
+            (MVec::e1(), MVec::e12(), MVec::e2()),
+            (MVec::e2(), MVec::e20(), MVec::e0()),
+            (MVec::e2(), MVec::e12(), MVec::e1().neg()),
+            (MVec::e01(), MVec::e0(), MVec::zero()),
+            (MVec::e01(), MVec::e1(), MVec::e0()),
+            (MVec::e20(), MVec::e0(), MVec::zero()),
+            (MVec::e20(), MVec::e2(), MVec::e0().neg()),
+            (MVec::e12(), MVec::e1(), MVec::e2().neg()),
+            (MVec::e12(), MVec::e2(), MVec::e1()),
+            // bivector * bivector
+            (MVec::e12(), MVec::e12(), MVec::scalar(1.0).neg().as_multi()),
+            (MVec::e20(), MVec::e20(), MVec::zero()),
+            (MVec::e01(), MVec::e01(), MVec::zero()),
+            (MVec::e12(), MVec::e20(), MVec::e01().neg()),
+            (MVec::e12(), MVec::e01(), MVec::e20()),
+            (MVec::e01(), MVec::e12(), MVec::e20().neg()),
+            (MVec::e01(), MVec::e20(), MVec::zero()),
+            (MVec::e20(), MVec::e12(), MVec::e01()),
+            (MVec::e20(), MVec::e01(), MVec::zero()),
+            // pseudoscalar
+            (MVec::e0(), MVec::pseudoscalar(1.0).as_multi(), MVec::zero()),
+            (MVec::e1(), MVec::pseudoscalar(1.0).as_multi(), MVec::e20()),
+            (MVec::e2(), MVec::pseudoscalar(1.0).as_multi(), MVec::e01()),
+            (
+                MVec::e01(),
+                MVec::pseudoscalar(1.0).as_multi(),
+                MVec::zero(),
+            ),
+            (
+                MVec::e20(),
+                MVec::pseudoscalar(1.0).as_multi(),
+                MVec::zero(),
+            ),
+            (
+                MVec::e12(),
+                MVec::pseudoscalar(1.0).as_multi(),
+                MVec::e0().neg(),
+            ),
+            (MVec::pseudoscalar(1.0).as_multi(), MVec::e0(), MVec::zero()),
+            (MVec::pseudoscalar(1.0).as_multi(), MVec::e1(), MVec::e20()),
+            (MVec::pseudoscalar(1.0).as_multi(), MVec::e2(), MVec::e01()),
+            (
+                MVec::pseudoscalar(1.0).as_multi(),
+                MVec::e01(),
+                MVec::zero(),
+            ),
+            (
+                MVec::pseudoscalar(1.0).as_multi(),
+                MVec::e20(),
+                MVec::zero(),
+            ),
+            (
+                MVec::pseudoscalar(1.0).as_multi(),
+                MVec::e12(),
+                MVec::e0().neg(),
+            ),
+            (
+                MVec::pseudoscalar(1.0).as_multi(),
+                MVec::pseudoscalar(1.0).as_multi(),
+                MVec::zero(),
+            ),
         ];
+        assert_eq!(cases.len(), 49);
         for case in cases {
             let (lhs, rhs, expected) = case;
             let actual = lhs * rhs;
