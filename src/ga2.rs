@@ -1,4 +1,5 @@
 use std::{
+    fmt::Debug,
     marker::PhantomData,
     ops::{Add, Mul, Neg, Sub},
 };
@@ -19,10 +20,25 @@ pub const e12: usize = 6;
 #[allow(non_upper_case_globals)]
 pub const e012: usize = 7;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct MVec<TypeHint> {
     pub items: [f32; 8],
     type_hint: PhantomData<TypeHint>,
+}
+
+impl<TypeHint> Debug for MVec<TypeHint> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        writeln!(f, "MVec(")?;
+        writeln!(f, "e:   {:?}", self.items[e])?;
+        writeln!(f, "e0:  {:?}", self.items[e0])?;
+        writeln!(f, "e1:  {:?}", self.items[e1])?;
+        writeln!(f, "e2:  {:?}", self.items[e2])?;
+        writeln!(f, "e01: {:?}", self.items[e01])?;
+        writeln!(f, "e20: {:?}", self.items[e20])?;
+        writeln!(f, "e12: {:?}", self.items[e12])?;
+        writeln!(f, "e012:{:?}", self.items[e012])?;
+        writeln!(f, ")")
+    }
 }
 
 /// Only used for compile time type hints. Not used at runtime
@@ -67,12 +83,21 @@ impl Dual for MultiVector {
 }
 
 impl MVec<Point> {
+    /// In the form on ax + by + c = 0
     pub fn point([x, y]: [f32; 2]) -> Self {
-        MVec::line([x, y, 1.0]).dual()
+        let mut items = [0.0; 8];
+        items[e01] = x;
+        items[e20] = y;
+        items[e12] = 1.0;
+        Self {
+            items,
+            type_hint: PhantomData::<Point>,
+        }
     }
 }
 
 impl MVec<Line> {
+    /// In the form of ax + by + c = 0
     pub fn line([a, b, c]: [f32; 3]) -> Self {
         let mut items = [0.0; 8];
         items[e1] = a;
@@ -165,14 +190,14 @@ impl MVec<MultiVector> {
 impl<D, T: Dual<Output = D> + Clone> MVec<T> {
     pub fn dual(&self) -> MVec<D> {
         let mut items = [0.0; 8];
-        items[e] = self.items[e12];
-        items[e0] = self.items[e012];
-        items[e1] = self.items[e2];
-        items[e2] = self.items[e1];
-        items[e12] = self.items[e];
-        items[e01] = -self.items[e20];
-        items[e20] = -self.items[e01];
-        items[e012] = self.items[e0];
+        items[e] = self.items[e012];
+        items[e0] = self.items[e12];
+        items[e1] = self.items[e20];
+        items[e2] = self.items[e01];
+        items[e12] = self.items[e0];
+        items[e01] = self.items[e2];
+        items[e20] = self.items[e1];
+        items[e012] = self.items[e];
         MVec {
             items,
             type_hint: PhantomData::<D>,
@@ -318,13 +343,12 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "later"]
     fn meet_lines() {
         let l1 = MVec::line([1.0, 0.0, 1.0]);
         let l2 = MVec::line([0.0, 1.0, 1.0]);
-        let actual = (l1 * l2 + -l2 * l1) * 0.5;
+        let actual = (l1 * l2 - l2 * l1) * 0.5;
 
-        assert_eq!(actual, MVec::point([1.0, 1.0]).as_multi());
+        assert_eq!(actual, MVec::point([-1.0, -1.0]).as_multi());
     }
 
     #[test]
