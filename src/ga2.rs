@@ -26,6 +26,15 @@ pub struct MVec<TypeHint> {
     type_hint: PhantomData<TypeHint>,
 }
 
+impl Default for MVec<MultiVector> {
+    fn default() -> Self {
+        Self {
+            items: [0.0; 8],
+            type_hint: PhantomData,
+        }
+    }
+}
+
 impl<TypeHint> Debug for MVec<TypeHint> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(f, "MVec(")?;
@@ -111,7 +120,7 @@ impl MVec<Line> {
 }
 
 impl MVec<Scalar> {
-    pub fn scalar(value: f32) -> Self {
+    pub const fn scalar(value: f32) -> Self {
         let mut items = [0.0; 8];
         items[e] = value;
         MVec {
@@ -122,7 +131,7 @@ impl MVec<Scalar> {
 }
 
 impl MVec<Pseudoscalar> {
-    pub fn pseudoscalar(value: f32) -> Self {
+    pub const fn pseudoscalar(value: f32) -> Self {
         let mut items = [0.0; 8];
         items[e012] = value;
         MVec {
@@ -204,9 +213,9 @@ impl<D, T: Dual<Output = D> + Clone> MVec<T> {
         }
     }
 
-    pub fn as_multi(&self) -> MVec<MultiVector> {
+    pub const fn as_multi(&self) -> MVec<MultiVector> {
         MVec {
-            items: self.items.clone(),
+            items: self.items,
             type_hint: PhantomData::<MultiVector>,
         }
     }
@@ -329,9 +338,92 @@ impl<T, U> Mul<MVec<U>> for MVec<T> {
     }
 }
 
+impl<'a> Mul<&'a MVec<MultiVector>> for &'a MVec<MultiVector> {
+    type Output = MVec<MultiVector>;
+
+    fn mul(self, rhs: &'a MVec<MultiVector>) -> Self::Output {
+        self.clone() * rhs.clone()
+    }
+}
+
+impl crate::multivector::MultiVector for MVec<MultiVector> {
+    const N_BASIS_VECTORS: usize = 3;
+
+    const SCALAR: Self = MVec::scalar(1.0).as_multi();
+
+    const PSEUDOSCALAR: Self = MVec::pseudoscalar(1.0).as_multi();
+
+    fn select_grade(self, grade: usize) -> Self {
+        match grade {
+            0 => Self {
+                items: [self.items[0], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                type_hint: PhantomData::<MultiVector>,
+            },
+            1 => Self {
+                items: [
+                    0.0,
+                    self.items[e0],
+                    self.items[e1],
+                    self.items[e2],
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                ],
+                type_hint: PhantomData::<MultiVector>,
+            },
+            2 => Self {
+                items: [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    self.items[e01],
+                    self.items[e20],
+                    self.items[e12],
+                    0.0,
+                ],
+                type_hint: PhantomData::<MultiVector>,
+            },
+            3 => Self {
+                items: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, self.items[e012]],
+                type_hint: PhantomData::<MultiVector>,
+            },
+            _ => panic!("Invalid grade selection"),
+        }
+    }
+
+    fn grade(self) -> Option<usize> {
+        match self.items {
+            [_, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] => Some(0),
+            [0.0, _, _, _, 0.0, 0.0, 0.0, 0.0] => Some(1),
+            [0.0, 0.0, 0.0, 0.0, _, _, _, 0.0] => Some(2),
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, _] => Some(3),
+            _ => None,
+        }
+    }
+
+    fn dual(self) -> Self {
+        let mut items = [0.0; 8];
+        items[e] = self.items[e012];
+        items[e0] = self.items[e12];
+        items[e1] = self.items[e20];
+        items[e2] = self.items[e01];
+        items[e12] = self.items[e0];
+        items[e01] = self.items[e2];
+        items[e20] = self.items[e1];
+        items[e012] = self.items[e];
+        MVec {
+            items,
+            type_hint: PhantomData::<MultiVector>,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::multivector::MultiVector;
     use pretty_assertions::assert_eq;
 
     #[test]
@@ -442,5 +534,15 @@ mod tests {
     fn scalar_mult_scalar() {
         let s1 = MVec::e();
         assert_eq!(s1 * s1, s1);
+    }
+
+    #[test]
+    fn reverse() {
+        let cases = [MVec::e1(), MVec::e2(), MVec::e12()];
+        for case in cases {
+            let actual = case * case.reverse();
+            let expected = MVec::scalar(1.0).as_multi();
+            assert_eq!(actual, expected);
+        }
     }
 }

@@ -8,6 +8,8 @@ use bevy::prelude::*;
 use bevy::sprite::{Wireframe2dConfig, Wireframe2dPlugin};
 
 mod ga2;
+mod multivector;
+mod transform_conversion;
 
 fn main() {
     let mut app = App::new();
