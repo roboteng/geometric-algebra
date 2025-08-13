@@ -1,6 +1,5 @@
 use std::{
     fmt::Debug,
-    marker::PhantomData,
     ops::{Add, Mul, Neg, Sub},
 };
 #[allow(non_upper_case_globals)]
@@ -21,21 +20,17 @@ pub const e12: usize = 6;
 pub const e012: usize = 7;
 
 #[derive(Clone, Copy, PartialEq)]
-pub struct MVec<TypeHint> {
+pub struct MVec {
     pub items: [f32; 8],
-    type_hint: PhantomData<TypeHint>,
 }
 
-impl Default for MVec<MultiVector> {
+impl Default for MVec {
     fn default() -> Self {
-        Self {
-            items: [0.0; 8],
-            type_hint: PhantomData,
-        }
+        Self { items: [0.0; 8] }
     }
 }
 
-impl<TypeHint> Debug for MVec<TypeHint> {
+impl Debug for MVec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(f, "MVec(")?;
         writeln!(f, "e:   {:?}", self.items[e])?;
@@ -50,102 +45,49 @@ impl<TypeHint> Debug for MVec<TypeHint> {
     }
 }
 
-/// Only used for compile time type hints. Not used at runtime
-pub trait Dual {
-    type Output;
-}
-
-/// Only used for compile time type hints. Not used at runtime
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Point;
-/// Only used for compile time type hints. Not used at runtime
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Line;
-/// Only used for compile time type hints. Not used at runtime
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Scalar;
-/// Only used for compile time type hints. Not used at runtime
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Pseudoscalar;
-/// Only used for compile time type hints. Not used at runtime
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MultiVector;
-
-impl Dual for Point {
-    type Output = Line;
-}
-
-impl Dual for Line {
-    type Output = Point;
-}
-
-impl Dual for Scalar {
-    type Output = Pseudoscalar;
-}
-
-impl Dual for Pseudoscalar {
-    type Output = Scalar;
-}
-
-impl Dual for MultiVector {
-    type Output = MultiVector;
-}
-
-impl MVec<Point> {
+impl MVec {
     /// In the form on ax + by + c = 0
     pub fn point([x, y]: [f32; 2]) -> Self {
         let mut items = [0.0; 8];
         items[e01] = x;
         items[e20] = y;
         items[e12] = 1.0;
-        Self {
-            items,
-            type_hint: PhantomData::<Point>,
-        }
+        Self { items }
     }
 }
 
-impl MVec<Line> {
+impl MVec {
     /// In the form of ax + by + c = 0
     pub fn line([a, b, c]: [f32; 3]) -> Self {
         let mut items = [0.0; 8];
         items[e1] = a;
         items[e2] = b;
         items[e0] = c;
-        MVec {
-            items,
-            type_hint: PhantomData::<Line>,
-        }
+        MVec { items }
     }
 }
 
-impl MVec<Scalar> {
+impl MVec {
+    /// Create a scalar
     pub const fn scalar(value: f32) -> Self {
         let mut items = [0.0; 8];
         items[e] = value;
-        MVec {
-            items,
-            type_hint: PhantomData::<Scalar>,
-        }
+        MVec { items }
     }
 }
 
-impl MVec<Pseudoscalar> {
+impl MVec {
+    /// Create a pseudoscalar
     pub const fn pseudoscalar(value: f32) -> Self {
         let mut items = [0.0; 8];
         items[e012] = value;
-        MVec {
-            items,
-            type_hint: PhantomData::<Pseudoscalar>,
-        }
+        MVec { items }
     }
 }
-impl MVec<MultiVector> {
+impl MVec {
+    /// Create a new multivector from components
     pub fn new(items: [f32; 8]) -> Self {
-        MVec {
-            items,
-            type_hint: PhantomData::<MultiVector>,
-        }
+        MVec { items }
     }
 
     pub fn zero() -> Self {
@@ -196,8 +138,9 @@ impl MVec<MultiVector> {
         k
     }
 }
-impl<D, T: Dual<Output = D> + Clone> MVec<T> {
-    pub fn dual(&self) -> MVec<D> {
+impl MVec {
+    /// Compute the dual of this multivector
+    pub fn dual(&self) -> MVec {
         let mut items = [0.0; 8];
         items[e] = self.items[e012];
         items[e0] = self.items[e12];
@@ -207,17 +150,7 @@ impl<D, T: Dual<Output = D> + Clone> MVec<T> {
         items[e01] = self.items[e2];
         items[e20] = self.items[e1];
         items[e012] = self.items[e];
-        MVec {
-            items,
-            type_hint: PhantomData::<D>,
-        }
-    }
-
-    pub const fn as_multi(&self) -> MVec<MultiVector> {
-        MVec {
-            items: self.items,
-            type_hint: PhantomData::<MultiVector>,
-        }
+        MVec { items }
     }
 
     pub fn rehomogenize(&self) -> Self {
@@ -229,7 +162,7 @@ impl<D, T: Dual<Output = D> + Clone> MVec<T> {
     }
 }
 
-impl<T> Add for MVec<T> {
+impl Add for MVec {
     type Output = Self;
 
     fn add(self, other: Self) -> Self {
@@ -237,14 +170,11 @@ impl<T> Add for MVec<T> {
         for i in 0..8 {
             items[i] = self.items[i] + other.items[i];
         }
-        MVec {
-            items,
-            type_hint: self.type_hint,
-        }
+        MVec { items }
     }
 }
 
-impl<T> Neg for MVec<T> {
+impl Neg for MVec {
     type Output = Self;
 
     fn neg(self) -> Self {
@@ -252,14 +182,11 @@ impl<T> Neg for MVec<T> {
         for i in 0..8 {
             items[i] = -self.items[i];
         }
-        MVec {
-            items,
-            type_hint: self.type_hint,
-        }
+        MVec { items }
     }
 }
 
-impl<T> Sub for MVec<T> {
+impl Sub for MVec {
     type Output = Self;
 
     fn sub(self, other: Self) -> Self {
@@ -267,7 +194,7 @@ impl<T> Sub for MVec<T> {
     }
 }
 
-impl<T> Mul<f32> for MVec<T> {
+impl Mul<f32> for MVec {
     type Output = Self;
 
     fn mul(self, scalar: f32) -> Self {
@@ -275,17 +202,14 @@ impl<T> Mul<f32> for MVec<T> {
         for i in 0..8 {
             items[i] = self.items[i] * scalar;
         }
-        MVec {
-            items,
-            type_hint: self.type_hint,
-        }
+        MVec { items }
     }
 }
 
-impl<T, U> Mul<MVec<U>> for MVec<T> {
-    type Output = MVec<MultiVector>;
+impl Mul for MVec {
+    type Output = Self;
 
-    fn mul(self, rhs: MVec<U>) -> Self::Output {
+    fn mul(self, rhs: MVec) -> Self::Output {
         let mut items = [0.0; 8];
         items[e] = self.items[e1] * rhs.items[e1] + self.items[e2] * rhs.items[e2]
             - self.items[e12] * rhs.items[e12]
@@ -331,33 +255,29 @@ impl<T, U> Mul<MVec<U>> for MVec<T> {
             + self.items[e] * rhs.items[e012]
             + self.items[e012] * rhs.items[e];
 
-        MVec {
-            items,
-            type_hint: PhantomData::<MultiVector>,
-        }
+        MVec { items }
     }
 }
 
-impl<'a> Mul<&'a MVec<MultiVector>> for &'a MVec<MultiVector> {
-    type Output = MVec<MultiVector>;
+impl<'a> Mul<&'a MVec> for &'a MVec {
+    type Output = MVec;
 
-    fn mul(self, rhs: &'a MVec<MultiVector>) -> Self::Output {
-        self.clone() * rhs.clone()
+    fn mul(self, rhs: &'a MVec) -> Self::Output {
+        *self * *rhs
     }
 }
 
-impl crate::multivector::MultiVector for MVec<MultiVector> {
+impl crate::multivector::MultiVector for MVec {
     const N_BASIS_VECTORS: usize = 3;
 
-    const SCALAR: Self = MVec::scalar(1.0).as_multi();
+    const SCALAR: Self = MVec::scalar(1.0);
 
-    const PSEUDOSCALAR: Self = MVec::pseudoscalar(1.0).as_multi();
+    const PSEUDOSCALAR: Self = MVec::pseudoscalar(1.0);
 
     fn select_grade(self, grade: usize) -> Self {
         match grade {
             0 => Self {
                 items: [self.items[0], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-                type_hint: PhantomData::<MultiVector>,
             },
             1 => Self {
                 items: [
@@ -370,7 +290,6 @@ impl crate::multivector::MultiVector for MVec<MultiVector> {
                     0.0,
                     0.0,
                 ],
-                type_hint: PhantomData::<MultiVector>,
             },
             2 => Self {
                 items: [
@@ -383,11 +302,9 @@ impl crate::multivector::MultiVector for MVec<MultiVector> {
                     self.items[e12],
                     0.0,
                 ],
-                type_hint: PhantomData::<MultiVector>,
             },
             3 => Self {
                 items: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, self.items[e012]],
-                type_hint: PhantomData::<MultiVector>,
             },
             _ => panic!("Invalid grade selection"),
         }
@@ -413,10 +330,7 @@ impl crate::multivector::MultiVector for MVec<MultiVector> {
         items[e01] = self.items[e2];
         items[e20] = self.items[e1];
         items[e012] = self.items[e];
-        MVec {
-            items,
-            type_hint: PhantomData::<MultiVector>,
-        }
+        MVec { items }
     }
 }
 
@@ -440,7 +354,7 @@ mod tests {
         let l2 = MVec::line([0.0, 1.0, 1.0]);
         let actual = (l1 * l2 - l2 * l1) * 0.5;
 
-        assert_eq!(actual, MVec::point([-1.0, -1.0]).as_multi());
+        assert_eq!(actual, MVec::point([-1.0, -1.0]));
     }
 
     #[test]
@@ -541,7 +455,17 @@ mod tests {
         let cases = [MVec::e1(), MVec::e2(), MVec::e12()];
         for case in cases {
             let actual = case * case.reverse();
-            let expected = MVec::scalar(1.0).as_multi();
+            let expected = MVec::scalar(1.0);
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn select_grade() {
+        let cases = [MVec::point([2.0, 3.0])];
+        for case in cases {
+            let actual = case.select_grade(2);
+            let expected = case;
             assert_eq!(actual, expected);
         }
     }

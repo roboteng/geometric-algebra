@@ -1,7 +1,7 @@
-use crate::ga2::{MVec, MultiVector};
+use crate::ga2::MVec;
 use bevy::prelude::*;
 
-impl From<Transform> for MVec<MultiVector> {
+impl From<Transform> for MVec {
     fn from(transform: Transform) -> Self {
         let translation = transform.translation;
         let scale_factor = transform.scale.x;
@@ -20,8 +20,8 @@ impl From<Transform> for MVec<MultiVector> {
     }
 }
 
-impl From<MVec<MultiVector>> for Transform {
-    fn from(mvec: MVec<MultiVector>) -> Self {
+impl From<MVec> for Transform {
+    fn from(mvec: MVec) -> Self {
         let scale_factor = mvec.items[crate::ga2::e0];
 
         let translation = Vec3::new(

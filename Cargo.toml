@@ -3,6 +3,11 @@ name = "geometric_algebra_bevy"
 version = "0.1.0"
 edition = "2024"
 
+
+[[bin]]
+name = "bevy_ga_demo"
+path = "src/bin/bevy_ga_demo.rs"
+
 [dependencies]
 # Set max log levels. This helps avoid unwanted low-severity log spam, which can affect performance.
 log = { version = "0.4", features = [
@@ -14,6 +19,7 @@ tracing = { version = "0.1", features = [
     "max_level_debug",
     "release_max_level_warn",
 ] }
+minifb = "0.27"
 
 [dependencies.bevy]
 version = "0.15"
