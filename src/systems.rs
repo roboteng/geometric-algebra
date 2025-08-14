@@ -24,7 +24,7 @@ impl ToggleState {
 }
 
 /// System to handle keyboard input for color toggles
-pub fn handle_input_system(mut graphics: ResMut<Graphics>, mut toggle_state: ResMut<ToggleState>) {
+pub fn handle_input_system(graphics: Res<Graphics>, mut toggle_state: ResMut<ToggleState>) {
     if let Some(keys) = graphics.get_keys() {
         for key in keys {
             match key {
