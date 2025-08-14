@@ -3,11 +3,6 @@ name = "geometric_algebra_bevy"
 version = "0.1.0"
 edition = "2024"
 
-
-[[bin]]
-name = "bevy_ga_demo"
-path = "src/bin/bevy_ga_demo.rs"
-
 [dependencies]
 # Set max log levels. This helps avoid unwanted low-severity log spam, which can affect performance.
 log = { version = "0.4", features = [
@@ -47,9 +42,5 @@ opt-level = 3
 debug-assertions = false
 
 [profile.release]
-# Compile the entire crate as one unit.
-# Slows compile times, marginal improvements.
 codegen-units = 1
-# Do a second optimization pass over the entire program, including dependencies.
-# Slows compile times, marginal improvements.
 lto = "thin"

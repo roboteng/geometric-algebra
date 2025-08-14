@@ -1,134 +1,122 @@
-//! Shows how to render simple primitive shapes with a single color.
-//!
-//! You can toggle wireframes with the space bar except on wasm. Wasm does not support
-//! `POLYGON_MODE_LINE` on the gpu.
-
+use bevy::ecs::query::QueryState;
 use bevy::prelude::*;
-#[cfg(not(target_arch = "wasm32"))]
-use bevy::sprite::{Wireframe2dConfig, Wireframe2dPlugin};
-
-mod ga2;
-mod multivector;
-mod transform_conversion;
+use geometric_algebra_bevy::{graphics::Graphics, systems::*};
 
 fn main() {
-    let mut app = App::new();
-    app.add_plugins((
-        DefaultPlugins,
-        #[cfg(not(target_arch = "wasm32"))]
-        Wireframe2dPlugin,
-    ))
-    .add_systems(Startup, setup);
-    #[cfg(not(target_arch = "wasm32"))]
-    app.add_systems(Update, toggle_wireframe);
-    app.add_systems(Update, gravity);
+    println!("Bevy Geometric Algebra Demo");
+    println!("Press ESC to exit");
+    println!("Press R to toggle red objects");
+    println!("Press G to toggle green objects");
+    println!("Press B to toggle blue objects");
 
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(GA2D)
+        .insert_resource(ToggleState::new())
+        .add_systems(Startup, setup_system)
+        .add_systems(
+            Update,
+            (
+                animate_circles_system,
+                calculate_intersections_system,
+                update_connecting_lines_system,
+            ),
+        );
     app.run();
 }
 
-const X_EXTENT: f32 = 900.;
-
-#[derive(Component)]
-struct Mass;
-
-#[derive(Component)]
-struct Velocity(Vec2);
-
-fn setup(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
-) {
-    commands.spawn(Camera2d);
-
-    let shapes = [
-        meshes.add(Circle::new(50.0)),
-        meshes.add(CircularSector::new(50.0, 1.0)),
-        meshes.add(CircularSegment::new(50.0, 1.25)),
-        meshes.add(Ellipse::new(25.0, 50.0)),
-        meshes.add(Annulus::new(25.0, 50.0)),
-        meshes.add(Capsule2d::new(25.0, 50.0)),
-        meshes.add(Rhombus::new(75.0, 100.0)),
-        meshes.add(Rectangle::new(50.0, 100.0)),
-        meshes.add(RegularPolygon::new(50.0, 6)),
-        meshes.add(Triangle2d::new(
-            Vec2::Y * 50.0,
-            Vec2::new(-50.0, -50.0),
-            Vec2::new(50.0, -50.0),
-        )),
-    ];
-    let num_shapes = shapes.len();
-
-    for (i, shape) in shapes.into_iter().enumerate() {
-        // Distribute colors evenly across the rainbow.
-        let color = Color::hsl(360. * i as f32 / num_shapes as f32, 0.95, 0.7);
-
-        commands.spawn((
-            Mesh2d(shape),
-            MeshMaterial2d(materials.add(color)),
-            Transform::from_xyz(
-                // Distribute shapes from -X_EXTENT/2 to +X_EXTENT/2.
-                -X_EXTENT / 2. + i as f32 / (num_shapes - 1) as f32 * X_EXTENT,
-                0.0,
-                0.0,
-            ),
-            Mass,
-            Velocity(Vec2::new(0.0, i as f32 * 10.0)),
-        ));
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    commands.spawn((
-        Text::new("Press space to toggle wireframes"),
-        Node {
-            position_type: PositionType::Absolute,
-            top: Val::Px(12.0),
-            left: Val::Px(12.0),
-            ..default()
-        },
-    ));
-}
-
-const GRAVITY: Vec2 = Vec2::new(0.0, -9.81);
-
-fn gravity(mut query: Query<(&mut Transform, &mut Velocity), With<Mass>>, time: Res<Time>) {
-    let dt = time.delta_secs();
-    for (mut transform, mut velocity) in query.iter_mut() {
-        // Runge-Kutta 4 integration
-        let pos = Vec2::new(transform.translation.x, transform.translation.y);
-        let vel = velocity.0;
-
-        // k1 values
-        let k1_vel = GRAVITY;
-        let k1_pos = vel;
-
-        // k2 values
-        let k2_vel = GRAVITY;
-        let k2_pos = vel + k1_vel * dt * 0.5;
-
-        // k3 values
-        let k3_vel = GRAVITY;
-        let k3_pos = vel + k2_vel * dt * 0.5;
-
-        // k4 values
-        let k4_vel = GRAVITY;
-        let k4_pos = vel + k3_vel * dt;
-
-        // Final integration
-        velocity.0 += (k1_vel + 2.0 * k2_vel + 2.0 * k3_vel + k4_vel) * dt / 6.0;
-        let new_pos = pos + (k1_pos + 2.0 * k2_pos + 2.0 * k3_pos + k4_pos) * dt / 6.0;
-
-        transform.translation.x = new_pos.x;
-        transform.translation.y = new_pos.y;
+fn input(graphics: Res<Graphics>, mut toggle_state: ResMut<ToggleState>) {
+    if let Some(keys) = graphics.get_keys() {
+        for key in keys {
+            match key {
+                minifb::Key::R => toggle_state.show_red = !toggle_state.show_red,
+                minifb::Key::G => toggle_state.show_green = !toggle_state.show_green,
+                minifb::Key::B => toggle_state.show_blue = !toggle_state.show_blue,
+                _ => {}
+            }
+        }
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-fn toggle_wireframe(
-    mut wireframe_config: ResMut<Wireframe2dConfig>,
-    keyboard: Res<ButtonInput<KeyCode>>,
-) {
-    if keyboard.just_pressed(KeyCode::Space) {
-        wireframe_config.global = !wireframe_config.global;
+struct GA2D;
+
+impl Plugin for GA2D {
+    fn build(&self, app: &mut App) {
+        let graphics = Graphics::new().expect("Failed to create graphics window");
+
+        app.add_systems(Update, (manual_render_system, input));
+        app.insert_resource(graphics);
     }
+}
+
+fn manual_render_system(
+    mut graphics: ResMut<Graphics>,
+    multivector_query: Query<(
+        &geometric_algebra_bevy::components::MultiVector,
+        &geometric_algebra_bevy::components::GAColor,
+        &geometric_algebra_bevy::components::ColorCategory,
+        Option<&geometric_algebra_bevy::components::PointSize>,
+    )>,
+    circle_query: Query<(
+        &geometric_algebra_bevy::components::Circle,
+        &geometric_algebra_bevy::components::GAColor,
+    )>,
+    toggle_state: Res<ToggleState>,
+) {
+    use geometric_algebra_bevy::components::*;
+    use geometric_algebra_bevy::ga2::MVec;
+    use geometric_algebra_bevy::graphics::colors;
+    use geometric_algebra_bevy::multivector::MultiVector as MVTrait;
+
+    // Clear the screen
+    graphics.clear(colors::BLACK);
+
+    // Draw coordinate axes
+    let x_axis = MVec::line([0.0, 1.0, 0.0]); // Horizontal line through center
+    let y_axis = MVec::line([1.0, 0.0, 0.0]); // Vertical line through center
+    graphics.draw_line(x_axis, colors::DARK_GRAY);
+    graphics.draw_line(y_axis, colors::DARK_GRAY);
+
+    // Query and draw multivectors with color categories
+    for (mv, ga_color, category, point_size) in multivector_query.iter() {
+        let should_draw = match category {
+            ColorCategory::Red => toggle_state.show_red,
+            ColorCategory::Green => toggle_state.show_green,
+            ColorCategory::Blue => toggle_state.show_blue,
+        };
+
+        if should_draw {
+            // Try to determine if this is a point or line based on grade
+            if let Some(grade) = mv.0.grade() {
+                match grade {
+                    2 => {
+                        // It's a point
+                        let size = point_size.map(|ps| ps.0).unwrap_or(6);
+                        graphics.draw_point(mv.0, ga_color.0, size);
+                    }
+                    1 => {
+                        // It's a line
+                        graphics.draw_line(mv.0, ga_color.0);
+                    }
+                    _ => {
+                        // Default to drawing as a point for other grades
+                        let size = point_size.map(|ps| ps.0).unwrap_or(6);
+                        graphics.draw_point(mv.0, ga_color.0, size);
+                    }
+                }
+            } else {
+                // Mixed grade - default to point
+                let size = point_size.map(|ps| ps.0).unwrap_or(6);
+                graphics.draw_point(mv.0, ga_color.0, size);
+            }
+        }
+    }
+
+    // Query and draw circles
+    for (circle, ga_color) in circle_query.iter() {
+        graphics.draw_circle(circle.center.x, circle.center.y, circle.radius, ga_color.0);
+    }
+
+    // Update the display
+    graphics.update();
 }
